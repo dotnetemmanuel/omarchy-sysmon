@@ -103,7 +103,7 @@ Panel {
     if (root.hot) return "RUNNING HOT"
     if (isNaN(root.cpu)) return "READING"
     if (root.cpu >= 60) return "UNDER LOAD"
-    return "IDLING"
+    return "NOMINAL"
   }
 
   function heroDetail() {
