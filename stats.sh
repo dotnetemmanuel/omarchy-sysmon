@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # One JSON object of processor, memory, graphics and thermal readings for the
-# sysmon bar plugin. Everything comes from sysfs, so this needs no privileges.
+# vitals bar plugin. Everything comes from sysfs, so this needs no privileges.
 #
 # Load is a delta against the previous call, so the first call after a reboot
 # reports null and every call after it is a true average over the poll gap.
 set -uo pipefail
 
 runtime="${XDG_RUNTIME_DIR:-/tmp}"
-cpu_state="$runtime/omarchy-sysmon.cpu"
-proc_state="$runtime/omarchy-sysmon.procs"
-cache="$runtime/omarchy-sysmon.cache"
-lock="$runtime/omarchy-sysmon.lock"
+cpu_state="$runtime/omarchy-vitals.cpu"
+proc_state="$runtime/omarchy-vitals.procs"
+cache="$runtime/omarchy-vitals.cache"
+lock="$runtime/omarchy-vitals.lock"
 cache_seconds=2
 
 # One bar instance exists per monitor, so several copies of this script run at

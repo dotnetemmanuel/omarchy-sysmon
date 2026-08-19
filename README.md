@@ -1,4 +1,4 @@
-# System monitor
+# Vitals
 
 A bar widget for Omarchy Quattro. The bar shows the processor temperature. Click
 it and a panel drops down with processor load, a bar per thread, memory, graphics
@@ -9,16 +9,16 @@ use, video memory, the five busiest processes and the temperature readings.
 ## Install
 
 ```
-omarchy plugin add https://github.com/dotnetemmanuel/omarchy-sysmon --enable
+omarchy plugin add https://github.com/dotnetemmanuel/omarchy-vitals --enable
 ```
 
 The widget appears on the right of the bar. To place it yourself, run
-`omarchy plugin enable io.github.dotnetemmanuel.sysmon` with a placement instead.
+`omarchy plugin enable io.github.dotnetemmanuel.vitals` with a placement instead.
 
 ## Remove
 
 ```
-omarchy plugin remove io.github.dotnetemmanuel.sysmon
+omarchy plugin remove io.github.dotnetemmanuel.vitals
 ```
 
 That deletes the plugin folder. Nothing else is left behind: the only files it

@@ -9,15 +9,15 @@ import qs.Ui
 Panel {
   id: root
 
-  moduleName: "io.github.dotnetemmanuel.sysmon"
-  ipcTarget: "io.github.dotnetemmanuel.sysmon"
+  moduleName: "io.github.dotnetemmanuel.vitals"
+  ipcTarget: "io.github.dotnetemmanuel.vitals"
 
   readonly property color foreground: bar ? bar.barForeground : Color.foreground
   readonly property color urgent: bar ? bar.urgent : Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string statsCommand: (Quickshell.env("HOME") || "")
-    + "/.config/omarchy/plugins/io.github.dotnetemmanuel.sysmon/stats.sh"
+    + "/.config/omarchy/plugins/io.github.dotnetemmanuel.vitals/stats.sh"
 
   property var stats: ({})
   property int hoveredCore: -1
@@ -229,7 +229,7 @@ Panel {
 
           PanelHero {
             width: parent.width
-            title: "System"
+            title: "Vitals"
             meta: root.heroMeta()
             detail: root.heroDetail()
             foreground: root.foreground
