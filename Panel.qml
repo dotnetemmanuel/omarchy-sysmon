@@ -24,12 +24,19 @@ Panel {
 
   readonly property real hotTemp: 85
   readonly property real busyCore: 85
+  readonly property real busyProcess: 85
   readonly property real cpu: root.reading("cpu")
   readonly property real cpuTemp: root.reading("cpuTemp")
   readonly property real gpuTemp: root.reading("gpuTemp")
   readonly property var cores: (stats && Array.isArray(stats.cores)) ? stats.cores : []
   readonly property var processes: (stats && Array.isArray(stats.processes)) ? stats.processes : []
   readonly property bool hot: (!isNaN(cpuTemp) && cpuTemp >= hotTemp) || (!isNaN(gpuTemp) && gpuTemp >= hotTemp)
+  // Measured per process, not per thread: the scheduler migrates a single-threaded
+  // hog often enough that no one thread ever reads busy.
+  readonly property bool busy: processes.reduce(function (m, p) {
+    var n = Number(p ? p.pct : NaN)
+    return isFinite(n) && n > m ? n : m
+  }, 0) >= busyProcess
   readonly property string barText: root.degrees(root.cpuTemp)
 
   visible: true
@@ -100,9 +107,10 @@ Panel {
   }
 
   function heroMeta() {
-    if (root.hot) return "RUNNING HOT"
     if (isNaN(root.cpu)) return "READING"
-    if (root.cpu >= 60) return "UNDER LOAD"
+    if (root.hot && root.busy) return "HOT  ·  BUSY"
+    if (root.hot) return "HOT"
+    if (root.busy) return "BUSY"
     return "NOMINAL"
   }
 
