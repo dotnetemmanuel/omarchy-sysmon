@@ -6,11 +6,34 @@
 # reports null and every call after it is a true average over the poll gap.
 set -uo pipefail
 
-runtime="${XDG_RUNTIME_DIR:-/tmp}"
-cpu_state="$runtime/omarchy-vitals.cpu"
-proc_state="$runtime/omarchy-vitals.procs"
-cache="$runtime/omarchy-vitals.cache"
-lock="$runtime/omarchy-vitals.lock"
+# Counters live in a directory only this user can enter. The fallback root is
+# world-writable, and a path another user can predict is a path they can plant a
+# symlink at, pointing our truncating writes at a file of their choosing.
+state_dir=""
+for root in "${XDG_RUNTIME_DIR:-}" /tmp; do
+  [[ -n $root && -d $root ]] || continue
+  candidate="$root/omarchy-vitals-$EUID"
+  mkdir -m 700 "$candidate" 2>/dev/null
+  [[ -d $candidate && ! -L $candidate ]] || continue
+  owner=""
+  mode=""
+  read -r owner mode < <(stat -c '%u %a' "$candidate" 2>/dev/null)
+  [[ $owner == "$EUID" && $mode == *700 ]] || continue
+  state_dir="$candidate"
+  break
+done
+
+# Nowhere safe to keep state, so work from a throwaway: the readings still come
+# out, the deltas just start over on every call.
+if [[ -z $state_dir ]]; then
+  state_dir="$(mktemp -d)" || exit 1
+  trap 'rm -rf -- "$state_dir"' EXIT
+fi
+
+cpu_state="$state_dir/cpu"
+proc_state="$state_dir/procs"
+cache="$state_dir/cache"
+lock="$state_dir/lock"
 cache_seconds=2
 
 # One bar instance exists per monitor, so several copies of this script run at
