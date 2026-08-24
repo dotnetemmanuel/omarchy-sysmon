@@ -33,6 +33,7 @@ fi
 cpu_state="$state_dir/cpu"
 proc_state="$state_dir/procs"
 cache="$state_dir/cache"
+gpu_state="$state_dir/gpu"
 lock="$state_dir/lock"
 cache_seconds=2
 
@@ -52,16 +53,46 @@ if [[ -s $cache ]]; then
   fi
 fi
 
+# First sensor block matching any of the given driver names, tried in order, so
+# a caller can name its preferred hardware ahead of the generic fallbacks.
 hwmon_named() {
-  local want="$1" dir
-  for dir in /sys/class/hwmon/hwmon*; do
-    [[ -r "$dir/name" ]] || continue
-    if [[ "$(<"$dir/name")" == "$want" ]]; then
-      printf '%s' "$dir"
-      return 0
-    fi
+  local want dir
+  for want in "$@"; do
+    for dir in /sys/class/hwmon/hwmon*; do
+      [[ -r "$dir/name" ]] || continue
+      if [[ "$(<"$dir/name")" == "$want" ]]; then
+        printf '%s' "$dir"
+        return 0
+      fi
+    done
   done
   return 1
+}
+
+thermal_zone_named() {
+  local want="$1" zone
+  for zone in /sys/class/thermal/thermal_zone*; do
+    [[ -r "$zone/type" && "$(<"$zone/type")" == "$want" ]] || continue
+    printf '%s' "$zone/temp"
+    return 0
+  done
+  return 1
+}
+
+# Intel lists one sensor per core beside the whole-chip one and the whole-chip
+# one is not always first, so it has to be found by label rather than position.
+package_temp_input() {
+  local dir="$1" label
+  for label in "$dir"/temp*_label; do
+    [[ -r $label ]] || continue
+    case "$(<"$label")" in
+      Package*|Tctl*|Tdie*)
+        printf '%s' "${label%_label}_input"
+        return 0
+        ;;
+    esac
+  done
+  printf '%s' "$dir/temp1_input"
 }
 
 degrees() {
@@ -76,6 +107,36 @@ number_or_null() {
   raw="$(cat "$1" 2>/dev/null)" || { printf 'null'; return; }
   [[ $raw =~ ^[0-9]+$ ]] || { printf 'null'; return; }
   printf '%s' "$raw"
+}
+
+# Intel graphics report how long the chip slept rather than how hard it worked,
+# so busy is whatever share of the window that sleep did not account for.
+intel_gpu_busy() {
+  local dir slept now was_slept was_at slept_delta window pct
+  for dir in /sys/class/drm/card*/gt/gt[0-9]*; do
+    [[ -r "$dir/rc6_residency_ms" ]] || continue
+    [[ "$(cat "$dir/rc6_enable" 2>/dev/null || printf 0)" != 0 ]] || continue
+    slept="$(cat "$dir/rc6_residency_ms" 2>/dev/null)" || continue
+    [[ $slept =~ ^[0-9]+$ ]] || continue
+
+    now="$(date +%s%3N)"
+    was_slept=""
+    was_at=""
+    [[ -s $gpu_state ]] && read -r was_slept was_at <"$gpu_state"
+    printf '%s %s\n' "$slept" "$now" >"$gpu_state.$$" && mv -f "$gpu_state.$$" "$gpu_state"
+
+    [[ $was_slept =~ ^[0-9]+$ && $was_at =~ ^[0-9]+$ ]] || return 0
+    slept_delta=$((slept - was_slept))
+    window=$((now - was_at))
+    ((window > 0 && slept_delta >= 0)) || return 0
+
+    pct=$(((100 * (window - slept_delta) + window / 2) / window))
+    ((pct < 0)) && pct=0
+    ((pct > 100)) && pct=100
+    printf '%s' "$pct"
+    return 0
+  done
+  return 0
 }
 
 # Emits "overall <pct|null>", "cores <csv>" and "total <jiffies>", and rewrites
@@ -260,16 +321,34 @@ read -r mem_total_kb mem_avail_kb < <(
 mem_used_kb=$((mem_total_kb - mem_avail_kb))
 
 cpu_temp=null
-if dir="$(hwmon_named k10temp)"; then cpu_temp="$(degrees "$dir/temp1_input")"; fi
+if dir="$(hwmon_named k10temp zenpower coretemp)"; then
+  cpu_temp="$(degrees "$(package_temp_input "$dir")")"
+fi
+if [[ $cpu_temp == null ]] && zone="$(thermal_zone_named x86_pkg_temp)"; then
+  cpu_temp="$(degrees "$zone")"
+fi
 
 gpu_temp=null
-if dir="$(hwmon_named amdgpu)"; then gpu_temp="$(degrees "$dir/temp1_input")"; fi
+if dir="$(hwmon_named amdgpu radeon i915 xe nouveau)"; then
+  gpu_temp="$(degrees "$dir/temp1_input")"
+fi
 
 disk_temp=null
-if dir="$(hwmon_named nvme)"; then disk_temp="$(degrees "$dir/temp1_input")"; fi
+if dir="$(hwmon_named nvme drivetemp)"; then disk_temp="$(degrees "$dir/temp1_input")"; fi
 
 fan=null
-if dir="$(hwmon_named thinkpad)"; then fan="$(number_or_null "$dir/fan1_input")"; fi
+if dir="$(hwmon_named thinkpad asus dell_smm apple_smc)"; then
+  fan="$(number_or_null "$dir/fan1_input")"
+fi
+# Every other laptop names its sensor block after its own vendor, so past the
+# known names the only thing left to go on is a block that reports a fan at all.
+if [[ $fan == null ]]; then
+  for reading in /sys/class/hwmon/hwmon*/fan1_input; do
+    [[ -r $reading ]] || continue
+    fan="$(number_or_null "$reading")"
+    [[ $fan == null ]] || break
+  done
+fi
 
 gpu_busy=null
 vram_used=null
@@ -282,6 +361,13 @@ for busy in /sys/class/drm/card*/device/gpu_busy_percent; do
   vram_total="$(number_or_null "$card/mem_info_vram_total")"
   break
 done
+
+# Integrated graphics have no memory of their own to report, so video memory
+# stays unknown here rather than being answered with the system total.
+if [[ $gpu_busy == null ]]; then
+  measured="$(intel_gpu_busy)"
+  [[ -n $measured ]] && gpu_busy="$measured"
+fi
 
 {
   printf '{'

@@ -43,21 +43,34 @@ Anything the machine cannot report is drawn as `--` rather than as a zero.
 Load, the per-thread bars, memory and the busiest processes come from `/proc`
 and work on any machine.
 
-The temperature and fan readings are found by sensor name, so they only appear
-on hardware that presents those names:
+The rest is found by sensor name, so a reading appears when your hardware
+presents a sensor the plugin knows to look for.
 
-| Reading | Comes from | Covers |
-| --- | --- | --- |
-| Processor temperature | `k10temp` | AMD Ryzen |
-| Graphics temperature, load, video memory | `amdgpu` | AMD graphics |
-| Disk temperature | `nvme` | NVMe drives |
-| Fan speed | `thinkpad` | ThinkPads |
+| Reading | Covers |
+| --- | --- |
+| Processor temperature | AMD Ryzen (`k10temp`, `zenpower`) and Intel (`coretemp`, `x86_pkg_temp`) |
+| Graphics load | AMD (`amdgpu`) and Intel (`i915`, `xe`) |
+| Graphics temperature | Cards whose driver reports one: `amdgpu`, `radeon`, `nouveau`, Intel Arc |
+| Video memory | Cards with memory of their own, so AMD and discrete Intel |
+| Disk temperature | NVMe drives, and SATA drives with `drivetemp` loaded |
+| Fan speed | ThinkPad, Asus, Dell and Apple laptops by name, then any other machine whose sensors report a fan at all |
 
-On other hardware, an Intel processor or an Nvidia card for instance, those
-readings stay at `--`. **The bar entry itself is the processor temperature, so
-on a machine without `k10temp` the bar shows `--` until you open the panel.** If
-you want your own hardware covered, open an issue saying what `sensors` prints
-and I will add it.
+Two readings stay at `--` on an ordinary Intel laptop, and that is the honest
+answer rather than a gap. Integrated graphics have no memory of their own, they
+borrow the system memory already shown above. And the graphics core on an Intel
+laptop has no temperature sensor separate from the processor it sits on, so the
+processor reading already covers it.
+
+An Nvidia card stays at `--` unless it is running on the open `nouveau` driver.
+The proprietary driver reports through `nvidia-smi` rather than through the
+kernel, and this plugin only reads the kernel.
+
+Intel does not count how busy the graphics core is, it counts how long the core
+was asleep, so the load shown is the share of the gap between two readings that
+was not sleep. It matches what `intel_gpu_top` shows for overall busy time.
+
+If a reading you expect stays at `--`, open an issue saying what `sensors`
+prints and I will add your hardware.
 
 ## Requirements
 
